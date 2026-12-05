@@ -1,0 +1,11 @@
+# Data shouldnt be pushed to git, currently on drive
+*.zip
+*.pt
+*.pth
+*.npy
+data/
+
+# clutter or temp
+.ipynb_checkpoints/
+__pycache__
+*.pyc
