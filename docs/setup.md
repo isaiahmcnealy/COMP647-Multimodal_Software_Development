@@ -29,7 +29,7 @@ These are defined in Setup 2 of the 00_template.ipynb. Do not edit them, instead
 ## Starting a Notebook
 
 1. Open the template 00_template.ipynb in Colab
-  https://github.com/isaiahmcnealy/COMP647-Multimodal_Software_Development/blob/main/notebooks/00_template.ipynb
+  https://github.com/isaiahmcnealy/COMP647-Multimodal_Software_Development/blob/setup_main/notebooks/00_template.ipynb
 2. Save a renamed copy in Google Drive (eg. 02_question_encoder.ipynb).
 3. Change the runtime to T4 GPU.
 4. Set `MODEL_NAME` in setup 2, then run all the setup cells.
