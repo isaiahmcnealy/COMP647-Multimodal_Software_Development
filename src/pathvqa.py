@@ -4,10 +4,11 @@
 #   the same way.
 #########################################################################################
 
+import os
+import io
 import glob
 import hashlib
-import io
-import os
+import json
 
 import pandas as pd
 from PIL import Image
@@ -41,6 +42,16 @@ def clean_answer(answer):
     """
     return answer.strip().lower()
 
+
+def load_answer_vocab(fpath):
+    """ Loads shared answer vocabulary saved by question_encode notebook.
+     Returns (answer_to_idx, unknown_idx) for PathVQADataset
+    """
+    with open(fpath) as fn:
+        vocab = json.load(fn)
+    ans_dict = {ans:val for val, ans in enumerate(vocab["answers"])}
+
+    return ans_dict, vocab["unknown_idx"]
 
 #########################################################################################
 # Shared Class for loading the PathVQA dataset
