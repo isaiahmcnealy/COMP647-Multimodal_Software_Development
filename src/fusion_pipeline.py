@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 from transformers import AutoModel, AutoTokenizer
 
-from vision_pipeline import MedicalVisionEncoder
+from src.vision_pipeline import MedicalVisionEncoder
 
 
 # 1. Answer Vocabulary Builder

@@ -12,7 +12,7 @@ from torch.utils.data import DataLoader
 import torchvision.transforms as T
 from transformers import AutoTokenizer
 
-from fusion_pipeline import MedVQAModel
+from src.fusion_pipeline import MedVQAModel
 
 
 def get_eval_transform(image_size: int = 224) -> T.Compose:
