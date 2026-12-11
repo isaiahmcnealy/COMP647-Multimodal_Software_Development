@@ -1,0 +1,12 @@
+
+torch>=2.1.0
+torchvision>=0.16.0
+timm>=0.9.12
+transformers>=4.38.0
+datasets>=2.18.0
+open_clip_torch>=2.24.0
+peft>=0.10.0
+pandas>=2.0.0
+numpy>=1.24.0
+matplotlib>=3.7.0
+Pillow>=10.0.0
