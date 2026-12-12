@@ -46,7 +46,7 @@ A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questio
    | Radiology (SLAKE) | `checkpoints/best_medvqa_r50_biomedbert.pt` |
    | Pathology (PathVQA) | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt` |
 
-   Download link: *to be added*. To keep them elsewhere, set `SLAKE_CKPT` and `PATHVQA_CKPT` to their paths. Checkpoints are never committed (`.gitignore` blocks `*.pt`).
+   [Download both trained checkpoints from Google Drive](https://drive.google.com/drive/folders/1o4kWybdE-NP_2ReAc8NN7P4WptVv3n2f?usp=sharing). To keep them elsewhere, set `SLAKE_CKPT` and `PATHVQA_CKPT` to their paths. Checkpoints are never committed (`.gitignore` blocks `*.pt`).
 
 3. Start the app from the repository root:
 
