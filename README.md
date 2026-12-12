@@ -29,6 +29,39 @@ Every notebook starts from `notebooks/00_template.ipynb`, which mounts the Drive
 See [docs/setup.md](docs/setup.md) for details.
 
 
+## Running the notebooks
+
+The notebooks run in Google Colab on a T4 GPU (**Runtime > Change runtime type > T4 GPU**). Notebooks 00–03 clone this repository's `main` branch and import `src/`; notebooks 04 and 05 are self-contained. Run them in this order:
+
+| Step | Notebook | What it does | Needs | Writes to the Drive |
+|---|---|---|---|---|
+| – | [`00_template`](notebooks/00_template.ipynb) | Starting point for new notebooks; not part of the pipeline | – | – |
+| 1 | [`01_dataset_pathvqa`](notebooks/01_dataset_pathvqa.ipynb) | Downloads PathVQA from Hugging Face and checks the row counts. Run once. | – | `raw/*.parquet` |
+| 2 | [`01_eda`](notebooks/01_eda.ipynb) | Optional exploration of PathVQA: question lengths and sample images | Step 1 | `figures/eda/` |
+| 3 | [`02_question_encoder`](notebooks/02_question_encoder.ipynb) | Builds the baseline's 782-answer vocabulary and encodes every question with BioBERT | Step 1 | `features/answer_vocab.json`, `features/biobert/` |
+| 4 | [`03_pathvqa_baseline`](notebooks/03_pathvqa_baseline.ipynb) | Extracts ResNet-50 features, trains and tests the concatenation baseline, and draws Grad-CAM maps | Steps 1 and 3 | `features/resnet50/`, `checkpoints/baseline_concat/best.pt`, `results/baseline_concat/`, `figures/baseline_concat/` |
+| 5 | [`04_cross_attention_slake`](notebooks/04_cross_attention_slake.ipynb) | Trains and tests the cross-attention model on SLAKE and draws attention maps | SLAKE files at the top level of the Drive (see below) | `checkpoints/best_medvqa_r50_biomedbert.pt`, `checkpoints/stage3_test_predictions.csv` |
+| 6 | [`05_cross_attention_pathvqa`](notebooks/05_cross_attention_pathvqa.ipynb) | Trains and tests the cross-attention model on PathVQA and draws attention maps | Nothing: it downloads PathVQA from Hugging Face itself | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt`, `results/stage3_pathvqa_test_predictions.csv`, `figures/pathvqa_attn_sample_*.png` |
+
+Steps 5 and 6 do not depend on steps 1–4 or on each other. Each notebook has an **Open in Colab** badge at the top, or open it from GitHub with **File > Open notebook > GitHub** in Colab.
+
+**Training overwrites the saved results.** Notebook 04's CELL 5 and notebook 05 (a single cell) retrain from scratch and overwrite the checkpoint and test predictions listed above. To evaluate the trained SLAKE model without retraining, put its checkpoint in `checkpoints/` and run notebook 04's CELL 1–3 and CELL 6 only, skipping CELL 4 and 5. Notebook 05 cannot skip training.
+
+### Without access to the team's shared Drive
+
+The notebooks look for the team's shared Drive. To run them with your own Google account:
+
+1. In your own Google Drive, make a project folder, for example `My Drive/COMP647`, with five subfolders: `raw`, `features`, `checkpoints`, `results` and `figures`.
+2. Point each notebook at that folder. This is the only code change needed:
+   - Notebooks 00–03: in **Setup 2**, set `DRIVE_ROOT = "/content/drive/MyDrive/COMP647"`.
+   - Notebook 04: in **CELL 1**, set `SHARED_DRIVE_DIR = '/content/drive/MyDrive/COMP647'`.
+   - Notebook 05: in section **1**, replace the three lines that search `/content/drive/Shareddrives` (from `matches = glob.glob(...)` to `SHARED_DRIVE_DIR = matches[0]`) with `SHARED_DRIVE_DIR = '/content/drive/MyDrive/COMP647'`.
+3. Get the data:
+   - **PathVQA:** run notebook `01_dataset_pathvqa`, which downloads it into `raw/`. Notebook 05 downloads its own copy.
+   - **SLAKE:** download `train.json`, `validation.json`, `test.json` and `imgs.zip` from the Hugging Face copy [`BoKelvin/SLAKE`](https://huggingface.co/datasets/BoKelvin/SLAKE). These are the files the team used. Put them in the **top level** of your project folder, not in `raw/`, because that is where notebook 04 looks.
+4. To skip training, download the trained cross-attention checkpoints from the link in [Running the demo](#running-the-demo) into your `checkpoints/` folder.
+
+
 ## Running the demo
 
 A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questions about a radiology (SLAKE) or pathology (PathVQA) image with the trained cross-attention models, and shows the attention heatmap for the whole question or for any single word. It runs on a laptop CPU; no GPU is needed.
