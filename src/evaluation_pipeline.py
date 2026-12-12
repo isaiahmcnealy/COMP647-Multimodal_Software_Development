@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import matplotlib.patches as patches
 import matplotlib.pyplot as plt
@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader
 import torchvision.transforms as T
 from transformers import AutoTokenizer
 
+from src.attention_maps import question_attention_grid, upsample_grid
 from src.fusion_pipeline import MedVQAModel
 
 
@@ -24,23 +25,34 @@ def get_eval_transform(image_size: int = 224) -> T.Compose:
     ])
 
 
+def classifier_hidden_from_state_dict(state_dict: Dict[str, torch.Tensor]) -> Optional[int]:
+    """Returns the classifier's hidden width (512 for the PathVQA head), or None for the SLAKE head."""
+    if "classifier.4.weight" in state_dict:
+        return int(state_dict["classifier.0.weight"].shape[0])
+    return None
+
+
 def load_trained_medvqa(
     checkpoint_path: str,
     device: torch.device,
     vision_backbone: str = "resnet50",
     embed_dim: int = 512,
 ) -> Tuple[MedVQAModel, Dict[str, int], Dict[int, str]]:
-    """Loads a saved MedVQAModel checkpoint along with its answer vocabulary."""
+    """Loads a saved MedVQAModel checkpoint (SLAKE or PathVQA head) along with its answer vocabulary."""
     checkpoint = torch.load(checkpoint_path, map_location=device)
     ans2idx = checkpoint["ans2idx"]
     idx2ans = checkpoint["idx2ans"]
+    state_dict = checkpoint["model_state_dict"]
 
+    # pretrained=False: every weight comes from the checkpoint, so skip the ImageNet / BiomedBERT downloads
     model = MedVQAModel(
         num_answers=len(ans2idx),
         vision_backbone=vision_backbone,
         embed_dim=embed_dim,
+        classifier_hidden=classifier_hidden_from_state_dict(state_dict),
+        pretrained=False,
     ).to(device)
-    model.load_state_dict(checkpoint["model_state_dict"])
+    model.load_state_dict(state_dict)
     model.eval()
     return model, ans2idx, idx2ans
 
@@ -140,23 +152,8 @@ def visualize_cross_attention(
         conf, pred_idx = probs.max(dim=-1)
         pred_answer = idx2ans[pred_idx.item()]
 
-    valid_len = int(attention_mask.sum().item())
-    if valid_len > 2:
-        token_attn = attn_weights[0, 1 : valid_len - 1, :].mean(dim=0)
-    else:
-        token_attn = attn_weights[0, :valid_len, :].mean(dim=0)
-
-    attn_grid = token_attn.cpu().numpy().reshape(7, 7)
-    attn_grid = (attn_grid - attn_grid.min()) / (attn_grid.max() - attn_grid.min() + 1e-8)
-
-    heatmap = (
-        np.array(
-            Image.fromarray((attn_grid * 255).astype(np.uint8)).resize(
-                (224, 224), Image.BILINEAR
-            )
-        )
-        / 255.0
-    )
+    attn_grid = question_attention_grid(attn_weights, attention_mask)
+    heatmap = upsample_grid(attn_grid, (224, 224))
 
     mean = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
     std = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)

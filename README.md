@@ -29,6 +29,46 @@ Every notebook starts from `notebooks/00_template.ipynb`, which mounts the Drive
 See [docs/setup.md](docs/setup.md) for details.
 
 
+## Running the demo
+
+A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questions about a radiology (SLAKE) or pathology (PathVQA) image with the trained cross-attention models, and shows the attention heatmap for the whole question or for any single word. It runs on a laptop CPU; no GPU is needed.
+
+1. Install the requirements (Python 3.11):
+
+   ```bash
+   pip install -r requirements-app.txt
+   ```
+
+2. Download the two trained checkpoints (about 540 MB each) into `checkpoints/` at the repository root:
+
+   | Domain | File |
+   |---|---|
+   | Radiology (SLAKE) | `checkpoints/best_medvqa_r50_biomedbert.pt` |
+   | Pathology (PathVQA) | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt` |
+
+   Download link: *to be added*. To keep them elsewhere, set `SLAKE_CKPT` and `PATHVQA_CKPT` to their paths. Checkpoints are never committed (`.gitignore` blocks `*.pt`).
+
+3. Start the app from the repository root:
+
+   ```bash
+   streamlit run app/streamlit_app.py
+   ```
+
+The first load of each model takes up to a minute, because the BiomedBERT tokenizer is downloaded from Hugging Face. Set `VQA_DEVICE` to `cpu`, `cuda` or `mps` to choose the device (default: the fastest available).
+
+**Example images.** Four test images (two SLAKE, two PathVQA) ship in `app/examples/`; pick **Use an example** in the sidebar to try them, and the app reports whether its answer matches the reference. Sources and licences are in [`app/examples/CREDITS.md`](app/examples/CREDITS.md). To add more, put the image files in `app/examples/` and list them in `app/examples/examples.json`:
+
+```json
+[
+  {"file": "slake_lung.png", "domain": "slake", "title": "Chest X-ray", "question": "Which organ is abnormal?", "answer": "lung"}
+]
+```
+
+`domain` is `slake` or `pathvqa`; `title` and `answer` are optional. Check each dataset's licence before committing its images.
+
+The demo is for a course project. It is not a medical device and must not be used for diagnosis.
+
+
 ## Data
 
 | | PathVQA [1] | SLAKE [2] |

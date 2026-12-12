@@ -1,0 +1,3 @@
+# Streamlit demo (app/streamlit_app.py): the pinned project requirements plus Streamlit.
+-r requirements.txt
+streamlit==1.61.1
