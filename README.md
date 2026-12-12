@@ -86,3 +86,21 @@ Domain-Safe Augmented Input: Un-normalizes and displays the exact $224 \times 22
 [ ] Implement the Biomedical Text Encoder (e.g., `BioBERT` / `PubMedBERT`) to tokenize and encode SLAKE questions.
 [ ] Build the Cross-Attention Multimodal Fusion Module combining the `(B, 49, 512)` visual tokens with question token embeddings.
 [ ] Construct the Answer Vocabulary & Classification/Generation Head for closed-ended and open-ended VQA evaluation.
+
+## PathVQA Multimodal Experiments (Option 1 & Option 2)
+
+Domain-adapted multimodal VQA architectures for histopathology slide interpretation on **PathVQA** (19,654 train / 6,259 val / 6,719 test QA pairs; 3,225 answer classes).
+
+### Added Artifacts
+- `notebooks/`: End-to-end Google Colab training & evaluation notebooks (Option 1 & Option 2)
+- `results/`: Held-out test set predictions (`6,719` QA pairs per model)
+- `figures/`: Cross-attention spatial heatmaps (`7x7` ResNet-50 & `14x14` BiomedCLIP)
+
+### Held-Out Test Set Benchmark Results (6,719 Questions)
+
+| Model Variant | Vision Backbone | Text Backbone & Adaptation | Training Objective | Overall Acc. | Closed Acc. (`yes`/`no`) | Open-Ended Acc. |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
+| **Baseline (Discriminative)** | ResNet-50 (`7x7`, ImageNet) | BiomedBERT-base (Full fine-tune) | Cross-Entropy | 58.79% | 89.68% | 27.85% |
+| **Baseline (Generative)** | BLIP-VQA ViT-B/16 | BLIP Text Decoder (Seq2Seq) | Autoregressive LM | 59.77% | 87.80% | 31.69% |
+| **Option 1 (Upgraded ResNet)** | ResNet-50 (`7x7`, ImageNet) | BiomedBERT-base (Full fine-tune) | CB-Label Smoothing (`beta=0.999, eps=0.05`) | **59.59%** | **89.80%** | **29.34%** |
+| **Option 2 (BiomedCLIP + LoRA)** | BiomedCLIP ViT-B/16 (`14x14`, PMC-15M) | BiomedBERT-base + PEFT LoRA (`r=16, alpha=32`) | CB-Label Smoothing (`beta=0.999, eps=0.05`) | **62.11%** | **89.05%** | **35.12%** |

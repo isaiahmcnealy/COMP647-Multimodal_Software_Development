@@ -1,0 +1,10 @@
+
+# Ignore large model weights (>100MB GitHub limit) & raw datasets
+*.pt
+*.pth
+*.bin
+*.safetensors
+checkpoints/
+raw/
+__pycache__/
+.ipynb_checkpoints/
