@@ -38,7 +38,7 @@ Status: **Phases 1 and 2 implemented** (branch `feature/streamlit-demo`) and tes
 └──────────────────────────┘ └─────────────────────────────────────────────────┘
 ```
 
-## 3. What already exists (checked in the code)
+## 3. What already exists
 
 | Piece | Where | Usable as is? |
 |---|---|---|
