@@ -2,7 +2,7 @@
 
 A small web app that lets anyone try the trained cross-attention models: upload or pick a medical image, type a question, and see the predicted answer with a heatmap of where the model looked.
 
-Status: **Phases 1 and 2 implemented** (branch `feature/streamlit-demo`) and tested with stand-in checkpoints that have the real structure; still to do: test with the trained checkpoints, add the checkpoint download link and example images. Deadline: Sunday, December 13, 2026, 11:59pm (with the report).
+Status: **Phases 1 and 2 implemented** (branch `feature/streamlit-demo`) and tested with stand-in checkpoints that have the real structure; tested with the trained checkpoints; four example images added (`app/examples/`). Still to do: add the checkpoint download link. Deadline: Sunday, December 13, 2026, 11:59pm (with the report).
 
 ## 1. Goal and scope
 

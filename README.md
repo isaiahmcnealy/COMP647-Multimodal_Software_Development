@@ -56,7 +56,7 @@ A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questio
 
 The first load of each model takes up to a minute, because the BiomedBERT tokenizer is downloaded from Hugging Face. Set `VQA_DEVICE` to `cpu`, `cuda` or `mps` to choose the device (default: the fastest available).
 
-**Example images (optional).** Put image files in `app/examples/` and list them in `app/examples/examples.json`. The app then offers them alongside uploads:
+**Example images.** Four test images (two SLAKE, two PathVQA) ship in `app/examples/`; pick **Use an example** in the sidebar to try them, and the app reports whether its answer matches the reference. Sources and licences are in [`app/examples/CREDITS.md`](app/examples/CREDITS.md). To add more, put the image files in `app/examples/` and list them in `app/examples/examples.json`:
 
 ```json
 [
