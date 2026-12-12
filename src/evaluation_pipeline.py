@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader
 import torchvision.transforms as T
 from transformers import AutoTokenizer
 
+from src.attention_maps import question_attention_grid, upsample_grid
 from src.fusion_pipeline import MedVQAModel
 
 
@@ -151,23 +152,8 @@ def visualize_cross_attention(
         conf, pred_idx = probs.max(dim=-1)
         pred_answer = idx2ans[pred_idx.item()]
 
-    valid_len = int(attention_mask.sum().item())
-    if valid_len > 2:
-        token_attn = attn_weights[0, 1 : valid_len - 1, :].mean(dim=0)
-    else:
-        token_attn = attn_weights[0, :valid_len, :].mean(dim=0)
-
-    attn_grid = token_attn.cpu().numpy().reshape(7, 7)
-    attn_grid = (attn_grid - attn_grid.min()) / (attn_grid.max() - attn_grid.min() + 1e-8)
-
-    heatmap = (
-        np.array(
-            Image.fromarray((attn_grid * 255).astype(np.uint8)).resize(
-                (224, 224), Image.BILINEAR
-            )
-        )
-        / 255.0
-    )
+    attn_grid = question_attention_grid(attn_weights, attention_mask)
+    heatmap = upsample_grid(attn_grid, (224, 224))
 
     mean = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
     std = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
