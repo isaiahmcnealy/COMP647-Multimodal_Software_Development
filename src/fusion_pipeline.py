@@ -1,9 +1,9 @@
 import json
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
-from transformers import AutoModel, AutoTokenizer
+from transformers import AutoConfig, AutoModel, AutoTokenizer
 
 from src.vision_pipeline import MedicalVisionEncoder
 
@@ -33,9 +33,14 @@ class MedicalTextEncoder(nn.Module):
         model_name: str = "microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext",
         out_dim: int = 512,
         freeze_backbone: bool = False,
+        pretrained: bool = True,
     ) -> None:
         super().__init__()
-        self.encoder = AutoModel.from_pretrained(model_name)
+        if pretrained:
+            self.encoder = AutoModel.from_pretrained(model_name)
+        else:
+            # Same architecture without downloading the weights (used when a trained checkpoint is loaded next)
+            self.encoder = AutoModel.from_config(AutoConfig.from_pretrained(model_name))
         hidden_size = self.encoder.config.hidden_size  # 768 for BERT-base
 
         if freeze_backbone:
@@ -112,19 +117,36 @@ class MedVQAModel(nn.Module):
         vision_backbone: str = "resnet50",
         text_backbone: str = "microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext",
         embed_dim: int = 512,
+        classifier_hidden: Optional[int] = None,
+        pretrained: bool = True,
     ) -> None:
+        """
+        classifier_hidden: None gives the SLAKE head (Dropout -> Linear). An integer adds one hidden
+            layer (Linear -> LayerNorm -> GELU -> Dropout -> Linear), the head trained on PathVQA (512).
+        pretrained: False builds the encoders without downloading ImageNet / BiomedBERT weights,
+            for when a trained checkpoint is loaded straight afterwards.
+        """
         super().__init__()
         self.vision_encoder = MedicalVisionEncoder(
-            backbone_name=vision_backbone, pretrained=True, out_dim=embed_dim
+            backbone_name=vision_backbone, pretrained=pretrained, out_dim=embed_dim
         )
         self.text_encoder = MedicalTextEncoder(
-            model_name=text_backbone, out_dim=embed_dim
+            model_name=text_backbone, out_dim=embed_dim, pretrained=pretrained
         )
         self.fusion = CrossAttentionFusion(embed_dim=embed_dim, num_heads=8)
-        self.classifier = nn.Sequential(
-            nn.Dropout(0.2),
-            nn.Linear(embed_dim, num_answers),
-        )
+        if classifier_hidden is None:
+            self.classifier = nn.Sequential(
+                nn.Dropout(0.2),
+                nn.Linear(embed_dim, num_answers),
+            )
+        else:
+            self.classifier = nn.Sequential(
+                nn.Linear(embed_dim, classifier_hidden),
+                nn.LayerNorm(classifier_hidden),
+                nn.GELU(),
+                nn.Dropout(0.2),
+                nn.Linear(classifier_hidden, num_answers),
+            )
 
     def forward(
         self,

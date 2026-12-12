@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import matplotlib.patches as patches
 import matplotlib.pyplot as plt
@@ -24,23 +24,34 @@ def get_eval_transform(image_size: int = 224) -> T.Compose:
     ])
 
 
+def classifier_hidden_from_state_dict(state_dict: Dict[str, torch.Tensor]) -> Optional[int]:
+    """Returns the classifier's hidden width (512 for the PathVQA head), or None for the SLAKE head."""
+    if "classifier.4.weight" in state_dict:
+        return int(state_dict["classifier.0.weight"].shape[0])
+    return None
+
+
 def load_trained_medvqa(
     checkpoint_path: str,
     device: torch.device,
     vision_backbone: str = "resnet50",
     embed_dim: int = 512,
 ) -> Tuple[MedVQAModel, Dict[str, int], Dict[int, str]]:
-    """Loads a saved MedVQAModel checkpoint along with its answer vocabulary."""
+    """Loads a saved MedVQAModel checkpoint (SLAKE or PathVQA head) along with its answer vocabulary."""
     checkpoint = torch.load(checkpoint_path, map_location=device)
     ans2idx = checkpoint["ans2idx"]
     idx2ans = checkpoint["idx2ans"]
+    state_dict = checkpoint["model_state_dict"]
 
+    # pretrained=False: every weight comes from the checkpoint, so skip the ImageNet / BiomedBERT downloads
     model = MedVQAModel(
         num_answers=len(ans2idx),
         vision_backbone=vision_backbone,
         embed_dim=embed_dim,
+        classifier_hidden=classifier_hidden_from_state_dict(state_dict),
+        pretrained=False,
     ).to(device)
-    model.load_state_dict(checkpoint["model_state_dict"])
+    model.load_state_dict(state_dict)
     model.eval()
     return model, ans2idx, idx2ans
 
