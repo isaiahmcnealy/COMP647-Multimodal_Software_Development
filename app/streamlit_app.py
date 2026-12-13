@@ -101,7 +101,7 @@ if not ckpt.exists():
         f"Checkpoint not found: `{ckpt}`.\n\n"
         f"Download it from the team's shared folder into `checkpoints/`, or set the "
         f"`{DOMAINS[domain]['env']}` environment variable to its path. See the README section "
-        f"*Running the demo*."
+        f"*How to run the Streamlit demo locally*."
     )
     st.stop()
 
