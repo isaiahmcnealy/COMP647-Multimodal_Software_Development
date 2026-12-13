@@ -59,37 +59,99 @@ The notebooks look for the team's shared Drive. To run them with your own Google
 3. Get the data:
    - **PathVQA:** run notebook `01_dataset_pathvqa`, which downloads it into `raw/`. Notebook 05 downloads its own copy.
    - **SLAKE:** download `train.json`, `validation.json`, `test.json` and `imgs.zip` from the Hugging Face copy [`BoKelvin/SLAKE`](https://huggingface.co/datasets/BoKelvin/SLAKE). These are the files the team used. Put them in the **top level** of your project folder, not in `raw/`, because that is where notebook 04 looks.
-4. To skip training, download the trained cross-attention checkpoints from the link in [Running the demo](#running-the-demo) into your `checkpoints/` folder.
+4. To skip training, download the trained cross-attention checkpoints from the link in [How to run the Streamlit demo locally](#how-to-run-the-streamlit-demo-locally) into your `checkpoints/` folder.
 
 
-## Running the demo
+## How to run the Streamlit demo locally
 
 A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questions about a radiology (SLAKE) or pathology (PathVQA) image with the trained cross-attention models, and shows the attention heatmap for the whole question or for any single word. It runs on a laptop CPU; no GPU is needed.
 
-1. Install the requirements (Python 3.11):
+**You need:** Python 3.11, git, about 1.1 GB of disk space for the two trained checkpoints, and an internet connection the first time the app starts. The commands below are for macOS and Linux; the Windows equivalents are noted where they differ.
 
-   ```bash
-   pip install -r requirements-app.txt
-   ```
+### 1. Clone the repository
 
-2. Download the two trained checkpoints (about 540 MB each) into `checkpoints/` at the repository root:
+```bash
+git clone https://github.com/isaiahmcnealy/COMP647-Multimodal_Software_Development.git
+```
 
-   | Domain | File |
-   |---|---|
-   | Radiology (SLAKE) | `checkpoints/best_medvqa_r50_biomedbert.pt` |
-   | Pathology (PathVQA) | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt` |
+```bash
+cd COMP647-Multimodal_Software_Development
+```
 
-   [Download both trained checkpoints from Google Drive](https://drive.google.com/drive/folders/1o4kWybdE-NP_2ReAc8NN7P4WptVv3n2f?usp=sharing). To keep them elsewhere, set `SLAKE_CKPT` and `PATHVQA_CKPT` to their paths. Checkpoints are never committed (`.gitignore` blocks `*.pt`).
+### 2. Create a virtual environment
 
-3. Start the app from the repository root:
+A separate environment keeps the pinned versions (such as `torch==2.14.1` and `numpy==2.4.6`) from replacing packages that other projects on your machine rely on.
 
-   ```bash
-   streamlit run app/streamlit_app.py
-   ```
+```bash
+python3.11 -m venv .venv
+```
 
-The first load of each model takes up to a minute, because the BiomedBERT tokenizer is downloaded from Hugging Face. Set `VQA_DEVICE` to `cpu`, `cuda` or `mps` to choose the device (default: the fastest available).
+```bash
+source .venv/bin/activate
+```
 
-**Example images.** Four test images (two SLAKE, two PathVQA) ship in `app/examples/`; pick **Use an example** in the sidebar to try them, and the app reports whether its answer matches the reference. Sources and licences are in [`app/examples/CREDITS.md`](app/examples/CREDITS.md). To add more, put the image files in `app/examples/` and list them in `app/examples/examples.json`:
+On Windows, activate it with `.venv\Scripts\activate`. Run the activate command again in every new terminal before starting the app. `.venv/` is already in `.gitignore`.
+
+### 3. Install the requirements
+
+```bash
+pip install -r requirements-app.txt
+```
+
+This installs the project's pinned requirements plus Streamlit.
+
+### 4. Download the trained checkpoints
+
+The checkpoints are about 540 MB each, so they are kept on Google Drive instead of in git (`.gitignore` blocks `*.pt`). Create the folder they go in:
+
+```bash
+mkdir checkpoints
+```
+
+Then [download both files from Google Drive](https://drive.google.com/drive/folders/1o4kWybdE-NP_2ReAc8NN7P4WptVv3n2f?usp=sharing) into it. Drive warns that it cannot scan files this large for viruses; choose **Download anyway**. Keep the file names exactly as they are:
+
+| Domain | File |
+|---|---|
+| Radiology (SLAKE) | `checkpoints/best_medvqa_r50_biomedbert.pt` (551 MB) |
+| Pathology (PathVQA) | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt` (559 MB) |
+
+To keep them somewhere else, set `SLAKE_CKPT` and `PATHVQA_CKPT` to their full paths instead. You only need the checkpoint for the domain you want to try.
+
+### 5. Start the app
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+Streamlit opens the app in your browser at http://localhost:8501. If that port is already in use, it picks the next free one (8502, 8503, ...) and prints the address in the terminal. Stop the app with **Ctrl+C** in the terminal.
+
+### 6. Try it
+
+1. In the sidebar, choose **Radiology (SLAKE)** or **Pathology (PathVQA)**.
+2. Choose **Use an example** to load one of the four test images in `app/examples/` with its question, or upload your own image and type a question.
+3. Click **Ask**. The app shows the predicted answer and its confidence, the five most likely answers, and the attention heatmap. Use **Attention for** to see where a single word looked, and **Heatmap opacity** to adjust the overlay. For the examples, it also reports whether the answer matches the reference.
+
+The first question to each model takes up to a minute, because the model is loaded and the BiomedBERT tokenizer is downloaded from Hugging Face. After that, answers take a second or two.
+
+Each model only knows its own domain: a pathology image asked under **Radiology (SLAKE)** gets radiology-style answers. The caption under the answer shows how many answers the model chooses from (221 for SLAKE, 3,225 for PathVQA).
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Checkpoint not found` | The file is missing from `checkpoints/` or has a different name, for example `best_medvqa_r50_biomedbert (1).pt` after a repeated download. Rename it to match the table in step 4. Refreshing the page is enough; no restart is needed. |
+| `OSError: Could not load this library: .../libtorchaudio...` or `Could not import module 'BertModel'` | An older `torchaudio` is installed in the same environment and does not match `torch` 2.14.1. Use the virtual environment from step 2, or run `pip uninstall torchaudio` (the app does not use it). Then stop the app with Ctrl+C and start it again, because the running process keeps the old state. |
+| `streamlit: command not found` | The virtual environment is not active. Run `source .venv/bin/activate` (Windows: `.venv\Scripts\activate`) and try again. |
+| The first answer is slow, or fails offline | The first load downloads the BiomedBERT tokenizer from Hugging Face. Connect to the internet once; later runs use the cached copy. |
+
+### Options
+
+- `VQA_DEVICE`: `cpu`, `cuda` or `mps` (default: the fastest available), for example `VQA_DEVICE=cpu streamlit run app/streamlit_app.py`.
+- `SLAKE_CKPT`, `PATHVQA_CKPT`: paths to the checkpoints, if they are not in `checkpoints/`.
+
+### Adding example images
+
+Sources and licences of the bundled examples are in [`app/examples/CREDITS.md`](app/examples/CREDITS.md). To add more, put the image files in `app/examples/` and list them in `app/examples/examples.json`:
 
 ```json
 [
