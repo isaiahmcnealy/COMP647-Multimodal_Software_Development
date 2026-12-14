@@ -1,8 +1,8 @@
 """Single-question inference for a trained cross-attention MedVQA checkpoint (used by the Streamlit demo).
 
 Example:
-    predictor = VQAPredictor("checkpoints/best_medvqa_r50_biomedbert.pt")
-    pred = predictor.predict(Image.open("scan.png"), "Which organ is abnormal?")
+    predictor = VQAPredictor("checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt")
+    pred = predictor.predict(Image.open("slide.png"), "Is there evidence of necrosis?")
     print(pred.answer, pred.confidence)
     overlay_heatmap(image, pred.attention_grid).save("attention.png")
 """

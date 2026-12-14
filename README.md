@@ -103,9 +103,9 @@ The notebooks look for the team's shared Drive. To run them with your own Google
 
 ## How to run the Streamlit demo locally
 
-A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questions about a radiology (SLAKE) or pathology (PathVQA) image with the trained cross-attention models, and shows the attention heatmap for the whole question or for any single word. It runs on a laptop CPU; no GPU is needed.
+A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questions about a pathology image with the cross-attention model trained on PathVQA, and shows the attention heatmap for the whole question or for any single word. It runs on a laptop CPU; no GPU is needed.
 
-**You need:** Python 3.11, git, about 1.1 GB of disk space for the two trained checkpoints, and an internet connection the first time the app starts. The commands below are for macOS and Linux; the Windows equivalents are noted where they differ.
+**You need:** Python 3.11, git, about 560 MB of disk space for the trained checkpoint, and an internet connection the first time the app starts. The commands below are for macOS and Linux; the Windows equivalents are noted where they differ.
 
 ### 1. Clone the repository
 
@@ -139,22 +139,17 @@ pip install -r requirements-app.txt
 
 This installs the project's pinned requirements plus Streamlit.
 
-### 4. Download the trained checkpoints
+### 4. Download the trained checkpoint
 
-The checkpoints are about 540 MB each, so they are kept on Google Drive instead of in git (`.gitignore` blocks `*.pt`). Create the folder they go in:
+The checkpoint is about 560 MB, so it is kept on Google Drive instead of in git (`.gitignore` blocks `*.pt`). Create the folder it goes in:
 
 ```bash
 mkdir checkpoints
 ```
 
-Then [download both files from Google Drive](https://drive.google.com/drive/folders/1o4kWybdE-NP_2ReAc8NN7P4WptVv3n2f?usp=sharing) into it. Drive warns that it cannot scan files this large for viruses; choose **Download anyway**. Keep the file names exactly as they are:
+Then download `best_medvqa_pathvqa_r50_biomedbert.pt` (559 MB) from the [shared checkpoints folder on Google Drive](https://drive.google.com/drive/folders/1o4kWybdE-NP_2ReAc8NN7P4WptVv3n2f?usp=sharing) into it, keeping the file name exactly as it is, so that it ends up at `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt`. Drive warns that it cannot scan files this large for viruses; choose **Download anyway**. The folder also holds the SLAKE checkpoint used by notebook 04, which the demo does not need.
 
-| Domain | File |
-|---|---|
-| Radiology (SLAKE) | `checkpoints/best_medvqa_r50_biomedbert.pt` (551 MB) |
-| Pathology (PathVQA) | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt` (559 MB) |
-
-To keep them somewhere else, set `SLAKE_CKPT` and `PATHVQA_CKPT` to their full paths instead. You only need the checkpoint for the domain you want to try.
+To keep the checkpoint somewhere else, set `PATHVQA_CKPT` to its full path instead.
 
 ### 5. Start the app
 
@@ -166,19 +161,18 @@ Streamlit opens the app in your browser at http://localhost:8501. If that port i
 
 ### 6. Try it
 
-1. In the sidebar, choose **Radiology (SLAKE)** or **Pathology (PathVQA)**.
-2. Choose **Use an example** to load one of the four test images in `app/examples/` with its question, or upload your own image and type a question.
-3. Click **Ask**. The app shows the predicted answer and its confidence, the five most likely answers, and the attention heatmap. Use **Attention for** to see where a single word looked, and **Heatmap opacity** to adjust the overlay. For the examples, it also reports whether the answer matches the reference.
+1. In the sidebar, choose **Use an example** to load one of the two PathVQA test images in `app/examples/` with its question, or upload your own image and type a question.
+2. Click **Ask**. The app shows the predicted answer and its confidence, the five most likely answers, and the attention heatmap. Use **Attention for** to see where a single word looked, and **Heatmap opacity** to adjust the overlay. For an example asked with its own question, it also reports whether the answer matches the reference.
 
-The first question to each model takes up to a minute, because the model is loaded and the BiomedBERT tokenizer is downloaded from Hugging Face. After that, answers take a second or two.
+The first question takes up to a minute, because the model is loaded and the BiomedBERT tokenizer is downloaded from Hugging Face. After that, answers take a second or two.
 
-Each model only knows its own domain: a pathology image asked under **Radiology (SLAKE)** gets radiology-style answers. The caption under the answer shows how many answers the model chooses from (221 for SLAKE, 3,225 for PathVQA).
+The model only knows pathology images like those in PathVQA, and it chooses among the 3,225 answers seen in its training data. Radiology scans or ordinary photos still get an answer, but it is meaningless; check the confidence.
 
 ### Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `Checkpoint not found` | The file is missing from `checkpoints/` or has a different name, for example `best_medvqa_r50_biomedbert (1).pt` after a repeated download. Rename it to match the table in step 4. Refreshing the page is enough; no restart is needed. |
+| `Checkpoint not found` | The file is missing from `checkpoints/` or has a different name, for example `best_medvqa_pathvqa_r50_biomedbert (1).pt` after a repeated download. Rename it to match step 4. Refreshing the page is enough; no restart is needed. |
 | `OSError: Could not load this library: .../libtorchaudio...` or `Could not import module 'BertModel'` | An older `torchaudio` is installed in the same environment and does not match `torch` 2.14.1. Use the virtual environment from step 2, or run `pip uninstall torchaudio` (the app does not use it). Then stop the app with Ctrl+C and start it again, because the running process keeps the old state. |
 | `streamlit: command not found` | The virtual environment is not active. Run `source .venv/bin/activate` (Windows: `.venv\Scripts\activate`) and try again. |
 | The first answer is slow, or fails offline | The first load downloads the BiomedBERT tokenizer from Hugging Face. Connect to the internet once; later runs use the cached copy. |
@@ -186,7 +180,7 @@ Each model only knows its own domain: a pathology image asked under **Radiology 
 ### Options
 
 - `VQA_DEVICE`: `cpu`, `cuda` or `mps` (default: the fastest available), for example `VQA_DEVICE=cpu streamlit run app/streamlit_app.py`.
-- `SLAKE_CKPT`, `PATHVQA_CKPT`: paths to the checkpoints, if they are not in `checkpoints/`.
+- `PATHVQA_CKPT`: path to the checkpoint, if it is not in `checkpoints/`.
 
 ### Adding example images
 
@@ -194,11 +188,11 @@ Sources and licences of the bundled examples are in [`app/examples/CREDITS.md`](
 
 ```json
 [
-  {"file": "slake_lung.png", "domain": "slake", "title": "Chest X-ray", "question": "Which organ is abnormal?", "answer": "lung"}
+  {"file": "pathvqa_liver.jpg", "title": "Liver section", "question": "is there evidence of necrosis?", "answer": "yes"}
 ]
 ```
 
-`domain` is `slake` or `pathvqa`; `title` and `answer` are optional. Check each dataset's licence before committing its images.
+`title` and `answer` are optional. Check the dataset's licence before committing its images.
 
 The demo is for a course project. It is not a medical device and must not be used for diagnosis.
 
