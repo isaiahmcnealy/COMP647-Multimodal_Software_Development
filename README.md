@@ -1,90 +1,69 @@
 # Multimodal Clinical Visual Question Answering with Explainability
 
-Given a medical image and a question about it, the models predict a short answer and show which image regions the prediction relied on. Two medical domains are covered: **PathVQA** (pathology) and **SLAKE** (radiology).
+COMP 647 (Deep Learning) final project, Rice University. Given a pathology image and a natural-language question about it, the models predict a short answer and show which image regions the prediction relied on. All main experiments use **PathVQA** [1].
 
-Two models are compared:
- 
-- **Concatenation baseline:** frozen ResNet-50 and BioBERT features, concatenated and classified by a small network. Explained with Grad-CAM.
-- **Cross-attention model:** ResNet-50 and BiomedBERT fine-tuned end to end, with question tokens attending over the 7×7 grid of image regions. Explained with its attention maps.
-
-Improved PathVQA models (Option 1, Option 2) and a generative baseline are described in [Improved PathVQA models](#improved-pathvqa-models).
+The primary model is **Option 2**: a BiomedCLIP ViT-B/16 image encoder [3] and a BiomedBERT text encoder, both adapted with LoRA [4], fused by multi-head cross-attention in which question tokens attend over 14×14 image patches, and trained with a class-balanced, label-smoothed loss [5]. Its cross-attention weights give a 14×14 heatmap over the image for every answer.
 
 
 ## Results
- 
-Test-set exact-match accuracy (%):
- 
-| Dataset | Model | Overall | Closed-ended | Open-ended |
-|---|---|---|---|---|
-| PathVQA | Trivial ("yes", or the most common train answer) | 28.4 | 54.0 | 2.7 |
-| PathVQA | Concatenation baseline | 58.4 | 86.8 | **30.0** |
-| PathVQA | Cross-attention | **58.8** | **89.7** | 27.9 |
-| SLAKE | Cross-attention | 74.5 | 73.6 | 75.0 |
- 
-Closed-ended questions are yes/no in PathVQA. In SLAKE they also include questions with a small fixed set of answers (e.g. left or right).
+
+Exact-match accuracy (%) on the held-out PathVQA test split: 6,719 questions, 3,362 closed-ended (yes/no) and 3,357 open-ended.
+
+| Model | Overall | Closed | Open |
+|---|---|---|---|
+| Trivial ("yes" for closed questions, the most common training answer for open ones) | 28.4 | 54.0 | 2.7 |
+| Concatenation baseline (frozen ResNet-50 + BioBERT) | 58.4 | 86.8 | 30.0 |
+| Baseline (Discriminative): ResNet-50 + BiomedBERT, cross-attention | 58.79 | 89.68 | 27.85 |
+| Baseline (Generative): BLIP-VQA [6] | 59.77 | 87.80 | 31.69 |
+| Option 1: ResNet-50 + BiomedBERT, class-balanced label smoothing | 59.59 | 89.80 | 29.34 |
+| **Option 2: BiomedCLIP + BiomedBERT with LoRA, class-balanced label smoothing** | **62.11** | 89.05 | **35.12** |
+
+Each number is the test accuracy printed by the notebook that trained the model. Two prediction files in `results/` come from other runs with the same settings, so they score slightly differently:
+
+- `results/stage3_pathvqa_test_predictions.csv`: Baseline (Discriminative), 58.71 / 89.65 / 27.73, from [`notebooks/PathVQA Pipeline.ipynb`](notebooks/PathVQA%20Pipeline.ipynb).
+- `results/option2_pathvqa_test_predictions.csv`: Option 2, 61.39 / 88.43 / 34.32.
+
+Comparing the committed Option 1 and Option 2 prediction files (see [Tools and tests](#tools-and-tests)) gives Option 2 a gain of 1.80 points overall (95% bootstrap CI 1.01 to 2.56; McNemar p < 0.001) and 4.97 points on open-ended questions, and a loss of 1.37 points on closed-ended questions (p = 0.005).
 
 
-## Improved PathVQA models
+## Models
 
-* **PathVQA Discriminative Baseline:** Fine-tuned ImageNet `ResNet-50` (`7×7` spatial grid) + `BiomedBERT-base` with cross-attention fusion trained under standard Cross-Entropy loss.
-* **PathVQA Generative Baseline:** End-to-end `BLIP-VQA` (`ViT-B/16` + text decoder) trained with autoregressive language modeling.
-* **PathVQA Option 1 (Class-Balanced Regularization):** `ResNet-50` (`7×7`) + `BiomedBERT-base` trained with **Class-Balanced Label Smoothing** ($\beta = 0.999, \epsilon = 0.05$) to mitigate severe long-tail class imbalance across 3,225 pathology answers.
-* **PathVQA Option 2 (Domain-Adapted Foundation Backbone + LoRA):** `BiomedCLIP ViT-B/16` (`14×14` dense spatial tokens, pretrained on PMC-15M) + `BiomedBERT-base` adapted via **PEFT LoRA** ($r = 16, \alpha = 32$) and trained with Class-Balanced Label Smoothing ($\beta = 0.999, \epsilon = 0.05$).
+- **Concatenation baseline.** Frozen ResNet-50 and BioBERT features, concatenated and classified over 782 answers by a small network. Explained with Grad-CAM. Notebooks 02–03.
+- **Baseline (Discriminative).** ResNet-50 (7×7 grid of image regions) and BiomedBERT, fine-tuned end to end, with question tokens attending over the image regions; standard cross-entropy over 3,225 answers. Explained with its attention maps. Notebook 05 and `notebooks/PathVQA Pipeline.ipynb`. **This is the model in the Streamlit demo.**
+- **Baseline (Generative).** BLIP-VQA (ViT-B/16 with a text decoder), trained to generate the answer. Its test predictions are in `results/stage3_pathvqa_blip_generative_predictions.csv`; its training notebook is not in this repository.
+- **Option 1.** The discriminative architecture trained with class-balanced label smoothing (β = 0.999, ε = 0.05) to counter the long tail of 3,225 answers. `notebooks/pathvqa_pipeline_improvement_option_1.ipynb`.
+- **Option 2.** BiomedCLIP ViT-B/16 (14×14 patch tokens) and BiomedBERT, both adapted with LoRA (r = 16, α = 32; 1.05% of the image encoder's parameters and 0.80% of the text encoder's are trained), cross-attention fusion, and class-balanced label smoothing. `notebooks/pathvqa_improvement_option_2.ipynb`.
 
-### PathVQA Held-Out Test Set Benchmark Results ($N = 6,719$)
-
-| Model Variant | Vision Backbone | Text Backbone & Adaptation | Training Objective | Overall Acc. | Closed Acc. (`yes`/`no`) | Open-Ended Acc. |
-| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Baseline (Discriminative)** | ResNet-50 (`7×7`, ImageNet) | BiomedBERT-base (Full fine-tune) | Cross-Entropy | 58.79% | 89.68% | 27.85% |
-| **Baseline (Generative)** | BLIP-VQA ViT-B/16 | BLIP Text Decoder (Seq2Seq) | Autoregressive LM | 59.77% | 87.80% | 31.69% |
-| **Option 1 (Upgraded ResNet)** | ResNet-50 (`7×7`, ImageNet) | BiomedBERT-base (Full fine-tune) | CB-Label Smoothing ($\beta=0.999, \epsilon=0.05$) | **59.59%** | **89.80%** | **29.34%** |
-| **Option 2 (BiomedCLIP + LoRA)** | BiomedCLIP ViT-B/16 (`14×14`, PMC-15M) | BiomedBERT-base + LoRA ($r=16, \alpha=32$) | CB-Label Smoothing ($\beta=0.999, \epsilon=0.05$) | **62.11%** | **89.05%** | **35.12%** |
-
-#### Key Findings
-* **Domain-Specific Vision + High Spatial Resolution:** Replacing ImageNet `ResNet-50` (`7×7` = 49 tokens) with PMC-15M `BiomedCLIP ViT-B/16` (`14×14` = 196 tokens) yields a **+2.52%** overall accuracy gain ($p < 0.0001$, paired McNemar's test) and a **+5.78%** gain on open-ended pathology questions ($p < 0.0001$) over Option 1, while preserving closed-ended statistical parity ($p > 0.15$).
-* **Parameter Efficiency:** LoRA adapts only **1.05%** of vision parameters and **0.80%** of text parameters, preventing catastrophic overfitting on fine-grained medical vocabulary.
-* **Spatial Explainability:** Cross-attention maps in `figures/` demonstrate tighter localization on diagnostic cellular structures when upgrading from `7×7` ResNet grids to `14×14` BiomedCLIP patch tokens.
-
-### Notebooks, package, Gradio app and tests
-
-The notebooks are `notebooks/PathVQA Pipeline.ipynb`, `notebooks/pathvqa_pipeline_improvement_option_1.ipynb` and `notebooks/pathvqa_improvement_option_2.ipynb`. To reproduce training, evaluation, and attention visualization on PathVQA, open any of them in Google Colab (T4/A100 GPU) and run all cells; PathVQA splits load automatically from Hugging Face (`flaviagiammarino/path-vqa`). Held-out test predictions are in `results/` and attention heatmaps in `figures/`.
-
-```bash
-# 1. Run paired statistical evaluation (McNemar's test + 95% bootstrap CIs) on saved test CSVs
-python -m src.evaluate --csv_a results/option1_pathvqa_test_predictions.csv --csv_b results/option2_pathvqa_test_predictions.csv
-
-# 2. Launch the interactive Gradio Clinical VQA & Attention Heatmap web app
-python app.py
-
-# 3. Run the automated unit & smoke test suite
-pytest -v
-```
+**Additional experiment (radiology).** The discriminative cross-attention model was also trained on SLAKE [2] (notebook 04): 74.5% overall, 73.6% closed-ended and 75.0% open-ended on the 1,061 English test questions. In SLAKE, closed-ended questions also include those with a small fixed set of answers, such as left or right.
 
 
 ## Setup
 
 Large files (data, cached features, checkpoints, results and figures) are in the team's shared Google Drive.
-Every notebook starts from `notebooks/00_template.ipynb`, which mounts the Drive, installs the pinned requirements, sets the seed and copies the data to Colab's local disk.
+Notebooks 00–03 start from `notebooks/00_template.ipynb`, which mounts the Drive, installs the pinned requirements, sets the seed and copies the data to Colab's local disk.
 See [docs/setup.md](docs/setup.md) for details.
 
 
 ## Running the notebooks
 
-The notebooks run in Google Colab on a T4 GPU (**Runtime > Change runtime type > T4 GPU**). Notebooks 00–03 clone this repository's `main` branch and import `src/`; notebooks 04 and 05 are self-contained. Run them in this order:
+The notebooks run in Google Colab on a GPU (**Runtime > Change runtime type**; T4 or better). Notebooks 00–03 clone this repository's `main` branch and import `src/`; the others are self-contained. Run them in this order:
 
 | Step | Notebook | What it does | Needs | Writes to the Drive |
 |---|---|---|---|---|
 | – | [`00_template`](notebooks/00_template.ipynb) | Starting point for new notebooks; not part of the pipeline | – | – |
 | 1 | [`01_dataset_pathvqa`](notebooks/01_dataset_pathvqa.ipynb) | Downloads PathVQA from Hugging Face and checks the row counts. Run once. | – | `raw/*.parquet` |
 | 2 | [`01_eda`](notebooks/01_eda.ipynb) | Optional exploration of PathVQA: question lengths and sample images | Step 1 | `figures/eda/` |
-| 3 | [`02_question_encoder`](notebooks/02_question_encoder.ipynb) | Builds the baseline's 782-answer vocabulary and encodes every question with BioBERT | Step 1 | `features/answer_vocab.json`, `features/biobert/` |
+| 3 | [`02_question_encoder`](notebooks/02_question_encoder.ipynb) | Builds the concatenation baseline's 782-answer vocabulary and encodes every question with BioBERT | Step 1 | `features/answer_vocab.json`, `features/biobert/` |
 | 4 | [`03_pathvqa_baseline`](notebooks/03_pathvqa_baseline.ipynb) | Extracts ResNet-50 features, trains and tests the concatenation baseline, and draws Grad-CAM maps | Steps 1 and 3 | `features/resnet50/`, `checkpoints/baseline_concat/best.pt`, `results/baseline_concat/`, `figures/baseline_concat/` |
-| 5 | [`04_cross_attention_slake`](notebooks/04_cross_attention_slake.ipynb) | Trains and tests the cross-attention model on SLAKE and draws attention maps | SLAKE files at the top level of the Drive (see below) | `checkpoints/best_medvqa_r50_biomedbert.pt`, `checkpoints/stage3_test_predictions.csv` |
-| 6 | [`05_cross_attention_pathvqa`](notebooks/05_cross_attention_pathvqa.ipynb) | Trains and tests the cross-attention model on PathVQA and draws attention maps | Nothing: it downloads PathVQA from Hugging Face itself | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt`, `results/stage3_pathvqa_test_predictions.csv`, `figures/pathvqa_attn_sample_*.png` |
+| 5 | [`04_cross_attention_slake`](notebooks/04_cross_attention_slake.ipynb) | Additional experiment: trains and tests the cross-attention model on SLAKE and draws attention maps | SLAKE files at the top level of the Drive (see below) | `checkpoints/best_medvqa_r50_biomedbert.pt`, `checkpoints/stage3_test_predictions.csv` |
+| 6 | [`05_cross_attention_pathvqa`](notebooks/05_cross_attention_pathvqa.ipynb) | Trains and tests Baseline (Discriminative) on PathVQA and draws attention maps | Nothing: it downloads PathVQA from Hugging Face itself | `checkpoints/best_medvqa_pathvqa_r50_biomedbert.pt`, `results/stage3_pathvqa_test_predictions.csv`, `figures/pathvqa_attn_sample_*.png` |
+| 7 | [`PathVQA Pipeline`](notebooks/PathVQA%20Pipeline.ipynb) | A rerun of step 6 with the same settings; its checkpoint is the one the Streamlit demo uses | Nothing | Same files as step 6 |
+| 8 | [`pathvqa_pipeline_improvement_option_1`](notebooks/pathvqa_pipeline_improvement_option_1.ipynb) | Trains and tests Option 1 and draws attention maps | Nothing | `checkpoints/option1_pathvqa_r50_biomedbert_best.pt`, `results/option1_pathvqa_test_predictions.csv`, `figures/option1_pathvqa_attn_sample_*.png` |
+| 9 | [`pathvqa_improvement_option_2`](notebooks/pathvqa_improvement_option_2.ipynb) | Trains and tests Option 2 and draws attention maps | Nothing | `checkpoints/option2_pathvqa_biomedclip_lora_best.pt`, `results/option2_pathvqa_test_predictions.csv`, `figures/option2_pathvqa_attn_sample_*.png` |
 
-Steps 5 and 6 do not depend on steps 1–4 or on each other. Each notebook has an **Open in Colab** badge at the top, or open it from GitHub with **File > Open notebook > GitHub** in Colab.
+Steps 5–9 do not depend on steps 1–4 or on each other. Notebooks 00–05 have an **Open in Colab** badge at the top; any notebook can also be opened from GitHub with **File > Open notebook > GitHub** in Colab.
 
-**Training overwrites the saved results.** Notebook 04's CELL 5 and notebook 05 (a single cell) retrain from scratch and overwrite the checkpoint and test predictions listed above. To evaluate the trained SLAKE model without retraining, put its checkpoint in `checkpoints/` and run notebook 04's CELL 1–3 and CELL 6 only, skipping CELL 4 and 5. Notebook 05 cannot skip training.
+**Training overwrites the saved results.** Notebook 04's CELL 5 and steps 6–9 retrain from scratch and overwrite the checkpoint and test predictions listed above (steps 6 and 7 write the same files). To evaluate the trained SLAKE model without retraining, put its checkpoint in `checkpoints/` and run notebook 04's CELL 1–3 and CELL 6 only, skipping CELL 4 and 5.
 
 ### Without access to the team's shared Drive
 
@@ -94,16 +73,31 @@ The notebooks look for the team's shared Drive. To run them with your own Google
 2. Point each notebook at that folder. This is the only code change needed:
    - Notebooks 00–03: in **Setup 2**, set `DRIVE_ROOT = "/content/drive/MyDrive/COMP647"`.
    - Notebook 04: in **CELL 1**, set `SHARED_DRIVE_DIR = '/content/drive/MyDrive/COMP647'`.
-   - Notebook 05: in section **1**, replace the three lines that search `/content/drive/Shareddrives` (from `matches = glob.glob(...)` to `SHARED_DRIVE_DIR = matches[0]`) with `SHARED_DRIVE_DIR = '/content/drive/MyDrive/COMP647'`.
+   - Notebook 05, `PathVQA Pipeline` and the Option 1 and Option 2 notebooks: replace each line or block that searches `/content/drive/Shareddrives` (from `matches = glob.glob(...)` to `SHARED_DRIVE_DIR = matches[0]`, or the single line `SHARED_DRIVE_DIR = glob.glob(...)[0]`) with `SHARED_DRIVE_DIR = '/content/drive/MyDrive/COMP647'`.
 3. Get the data:
-   - **PathVQA:** run notebook `01_dataset_pathvqa`, which downloads it into `raw/`. Notebook 05 downloads its own copy.
+   - **PathVQA:** run notebook `01_dataset_pathvqa`, which downloads it into `raw/`. Steps 6–9 download their own copy.
    - **SLAKE:** download `train.json`, `validation.json`, `test.json` and `imgs.zip` from the Hugging Face copy [`BoKelvin/SLAKE`](https://huggingface.co/datasets/BoKelvin/SLAKE). These are the files the team used. Put them in the **top level** of your project folder, not in `raw/`, because that is where notebook 04 looks.
-4. To skip training, download the trained cross-attention checkpoints from the link in [How to run the Streamlit demo locally](#how-to-run-the-streamlit-demo-locally) into your `checkpoints/` folder.
+4. To skip training the discriminative models, download their checkpoints from the link in [How to run the Streamlit demo locally](#how-to-run-the-streamlit-demo-locally) into your `checkpoints/` folder.
+
+
+## Tools and tests
+
+```bash
+# Compare two prediction files: accuracy, McNemar's test and 95% bootstrap confidence intervals
+python -m src.evaluate --csv_a results/option1_pathvqa_test_predictions.csv --csv_b results/option2_pathvqa_test_predictions.csv
+```
+
+```bash
+# Run the unit and smoke tests
+pytest -v
+```
+
+`app.py` is a Gradio interface for Option 1 and Option 2 (`python app.py`). It looks for `checkpoints/option1_best.pt` and `checkpoints/option2_best.pt`, which are not the checkpoint names the notebooks save, and it does not yet load trained weights or the training answer vocabulary correctly, so its answers are not meaningful. Use the Streamlit demo below to try a trained model.
 
 
 ## How to run the Streamlit demo locally
 
-A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questions about a pathology image with the cross-attention model trained on PathVQA, and shows the attention heatmap for the whole question or for any single word. It runs on a laptop CPU; no GPU is needed.
+A Streamlit app ([`app/streamlit_app.py`](app/streamlit_app.py)) answers questions about a pathology image with Baseline (Discriminative), the ResNet-50 + BiomedBERT cross-attention model trained on PathVQA, and shows the attention heatmap for the whole question or for any single word. It runs on a laptop CPU; no GPU is needed.
 
 **You need:** Python 3.11, git, about 560 MB of disk space for the trained checkpoint, and an internet connection the first time the app starts. The commands below are for macOS and Linux; the Windows equivalents are noted where they differ.
 
@@ -221,7 +215,7 @@ COMP647-Multimodal_Software_Development/
 ├── app.py                 # Gradio demo for the Option 1 & Option 2 models
 ├── docs/                  # Setup notes and the Streamlit demo plan
 ├── figures/               # Cross-attention heatmaps (7x7 ResNet-50 & 14x14 BiomedCLIP)
-├── notebooks/             # Colab notebooks: 00–05 (baseline and cross-attention), PathVQA Option 1 & Option 2
+├── notebooks/             # Colab notebooks: 00–05, PathVQA Pipeline, Option 1 and Option 2
 ├── results/               # Held-out PathVQA test prediction CSVs
 ├── src/                   # Shared Python code (data, models, evaluation, explainability, inference)
 ├── tests/                 # pytest suite
@@ -229,12 +223,14 @@ COMP647-Multimodal_Software_Development/
 └── requirements-app.txt   # Requirements plus Streamlit, for the Streamlit demo
 ```
 
+The three notebooks at the top level (`Multimodal_software_development.ipynb`, `PathVQA_Pipeline.ipynb` and `pathvqa_improvement_option_2_(1).ipynb`) are earlier Colab copies; the notebooks in `notebooks/` are the current versions.
+
 
 ## Contributors
 
-* **Isaiah McNealy** (`isaiahmcnealy`)
+* **Stanley Nwosu** (`Chibuchina`)
 * **Louisa Masembe** (`lnm6`)
-* **Chibuchina Stanley Nwosu** (`Chibuchina`)
+* **Isaiah McNealy** (`isaiahmcnealy`)
 * **Desirae Sidney**
 
 
@@ -243,3 +239,11 @@ COMP647-Multimodal_Software_Development/
 [1] X. He, Z. Cai, W. Wei, Y. Zhang, L. Mou, E. Xing and P. Xie, "Towards Visual Question Answering on Pathology Images," in *Proc. ACL-IJCNLP*, 2021, pp. 708–718.
  
 [2] B. Liu, L.-M. Zhan, L. Xu, L. Ma, Y. Yang and X.-M. Wu, "SLAKE: A Semantically-Labeled Knowledge-Enhanced Dataset for Medical Visual Question Answering," in *Proc. IEEE ISBI*, 2021.
+
+[3] S. Zhang et al., "BiomedCLIP: A Multimodal Biomedical Foundation Model Pretrained from Fifteen Million Scientific Image-Text Pairs," arXiv:2303.00915, 2023.
+
+[4] E. J. Hu et al., "LoRA: Low-Rank Adaptation of Large Language Models," in *Proc. ICLR*, 2022.
+
+[5] Y. Cui, M. Jia, T.-Y. Lin, Y. Song and S. Belongie, "Class-Balanced Loss Based on Effective Number of Samples," in *Proc. IEEE/CVF CVPR*, 2019, pp. 9268–9277.
+
+[6] J. Li, D. Li, C. Xiong and S. Hoi, "BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation," in *Proc. ICML*, 2022, pp. 12888–12900.
