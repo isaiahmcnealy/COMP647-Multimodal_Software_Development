@@ -2,7 +2,7 @@
 
 A small web app that lets anyone try the trained cross-attention models: upload or pick a medical image, type a question, and see the predicted answer with a heatmap of where the model looked.
 
-Status: **Phases 1 and 2 implemented** (branch `feature/streamlit-demo`) and tested with stand-in checkpoints that have the real structure; tested with the trained checkpoints; four example images added (`app/examples/`). Still to do: add the checkpoint download link. Deadline: Sunday, December 13, 2026, 11:59pm (with the report).
+Status: **Implemented and merged.** The demo was later narrowed to **PathVQA only**: the SLAKE domain and its two example images were removed from the app, and the README section *How to run the Streamlit demo locally* covers setup. The SLAKE notes below describe the original two-domain plan. `src/` still loads both checkpoints, for the notebooks.
 
 ## 1. Goal and scope
 

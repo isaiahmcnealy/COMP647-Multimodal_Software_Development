@@ -1,28 +1,12 @@
 [
   {
-    "file": "slake_xmlab124_xray.jpg",
-    "domain": "slake",
-    "title": "Chest X-ray (SLAKE test, xmlab124)",
-    "question": "What diseases are included in the picture?",
-    "answer": "cardiomegaly"
-  },
-  {
-    "file": "slake_xmlab102_ct.jpg",
-    "domain": "slake",
-    "title": "Chest CT (SLAKE test, xmlab102)",
-    "question": "What diseases are included in the picture?",
-    "answer": "lung cancer"
-  },
-  {
     "file": "pathvqa_test486_heart.jpg",
-    "domain": "pathvqa",
     "title": "Coronary arteries diagram (PathVQA test, row 486)",
     "question": "where is this area in the body?",
     "answer": "heart"
   },
   {
     "file": "pathvqa_test45_bone.jpg",
-    "domain": "pathvqa",
     "title": "Bone tumour specimen (PathVQA test, row 45)",
     "question": "is the bone expanded externally due to a gelatinous tumour?",
     "answer": "yes"
