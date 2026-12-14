@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.attention_maps import overlay_heatmap  # noqa: E402
-from src.inference import VQAPredictor  # noqa: E402
+from src.demo_inference import VQAPredictor  # noqa: E402
 
 EXAMPLES_DIR = REPO_ROOT / "app" / "examples"
 

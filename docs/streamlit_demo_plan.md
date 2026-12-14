@@ -76,7 +76,7 @@ The model already returns the attention weights averaged over heads, shape `(1, 
 
 ### Phase 2: inference module and app (about 3–4 hours)
 
-**4.3 New file `src/inference.py`**, with no Streamlit or matplotlib inside it, so it can be tested on its own:
+**4.3 New file `src/demo_inference.py`**, with no Streamlit or matplotlib inside it, so it can be tested on its own:
 
 ```python
 @dataclass
@@ -167,7 +167,7 @@ The section also covers where to download the two checkpoints, where to put them
 
 - [ ] Both checkpoints load with `strict=True` on CPU.
 - [ ] Three SLAKE and three PathVQA test questions match the answers in the saved test prediction files.
-- [ ] Attention grids from `src/inference.py` match the notebook figures for the same samples.
+- [ ] Attention grids from `src/demo_inference.py` match the notebook figures for the same samples.
 - [ ] The app handles a missing checkpoint, a non-image upload, an empty question and a question over 64 tokens without crashing.
 - [ ] A fresh virtual environment with only `requirements-app.txt` runs the app.
 - [ ] The README instructions work as written, from a fresh clone.
@@ -180,7 +180,7 @@ The section also covers where to download the two checkpoints, where to put them
 | `src/vision_pipeline.py` | none (already supports `pretrained`) |
 | `src/evaluation_pipeline.py` | loader detects the head and skips pretrained downloads; heatmap uses the shared helpers |
 | `src/attention_maps.py` | new: shared attention-map helpers |
-| `src/inference.py` | new |
+| `src/demo_inference.py` | new |
 | `app/streamlit_app.py` | new |
 | `app/examples/` | new (after the licence check) |
 | `requirements-app.txt` | new |
