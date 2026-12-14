@@ -1,87 +1,69 @@
-"""Single-question inference for a trained cross-attention MedVQA checkpoint (used by the Streamlit demo).
-
-Example:
-    predictor = VQAPredictor("checkpoints/best_medvqa_r50_biomedbert.pt")
-    pred = predictor.predict(Image.open("scan.png"), "Which organ is abnormal?")
-    print(pred.answer, pred.confidence)
-    overlay_heatmap(image, pred.attention_grid).save("attention.png")
-"""
-from dataclasses import dataclass, field
-from typing import List, Tuple
-
 import numpy as np
 import torch
+import torch.nn.functional as F
 from PIL import Image
+import torchvision.transforms as T
 from transformers import AutoTokenizer
 
-from src.attention_maps import question_attention_grid, word_attention_grids
-from src.evaluation_pipeline import get_eval_transform, load_trained_medvqa
 
-TEXT_BACKBONE = "microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext"
-MAX_QUESTION_TOKENS = 64  # same limit as training
-
-
-def pick_device(device: str = "auto") -> torch.device:
-    """'auto' picks CUDA, then Apple MPS, then CPU."""
-    if device != "auto":
-        return torch.device(device)
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
+CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
+CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
+IMAGENET_MEAN = (0.485, 0.456, 0.406)
+IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
-@dataclass
-class Prediction:
-    answer: str
-    confidence: float                                  # probability of `answer`, 0-1
-    top_k: List[Tuple[str, float]]                     # (answer, probability), most likely first
-    attention_grid: np.ndarray                         # (7, 7) question-level map, normalized
-    word_grids: List[Tuple[str, np.ndarray]] = field(default_factory=list)  # (word, 7x7 map)
-    truncated: bool = False                            # question was cut at MAX_QUESTION_TOKENS
+def build_transform(use_clip_norm: bool = True):
+    mean, std = (CLIP_MEAN, CLIP_STD) if use_clip_norm else (IMAGENET_MEAN, IMAGENET_STD)
+    return T.Compose([
+        T.Resize((224, 224)),
+        T.ToTensor(),
+        T.Normalize(mean=mean, std=std),
+    ])
 
 
-class VQAPredictor:
-    """Loads one checkpoint (SLAKE or PathVQA) once and answers questions about single images."""
+def overlay_attention_heatmap(pil_img: Image.Image, attn_map: torch.Tensor, alpha: float = 0.45) -> Image.Image:
+    base = pil_img.convert("RGB").resize((224, 224))
+    attn = attn_map.detach().cpu().float()
+    attn = (attn - attn.min()) / (attn.max() - attn.min() + 1e-8)
+    upsampled = F.interpolate(
+        attn.unsqueeze(0).unsqueeze(0), size=(224, 224), mode="bilinear", align_corners=False
+    ).squeeze().numpy()
 
-    def __init__(self, checkpoint_path: str, device: str = "auto", text_backbone: str = TEXT_BACKBONE):
-        self.device = pick_device(device)
-        self.model, self.ans2idx, self.idx2ans = load_trained_medvqa(checkpoint_path, self.device)
-        self.tokenizer = AutoTokenizer.from_pretrained(text_backbone)
-        self.transform = get_eval_transform()
+    r = np.clip(2.0 * upsampled, 0.0, 1.0)
+    g = np.clip(2.0 * upsampled - 0.5, 0.0, 1.0)
+    b = np.clip(1.0 - 2.0 * upsampled, 0.0, 1.0) * 0.3
+    heat = (np.stack([r, g, b], axis=-1) * 255).astype(np.uint8)
 
-    @property
-    def num_answers(self) -> int:
-        return len(self.ans2idx)
+    blended = (1.0 - alpha) * np.asarray(base, dtype=np.float32) + alpha * heat.astype(np.float32)
+    return Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
 
-    @torch.no_grad()
-    def predict(self, image: Image.Image, question: str, k: int = 5) -> Prediction:
-        question = question.strip()
-        if not question:
-            raise ValueError("The question is empty.")
 
-        pixels = self.transform(image.convert("RGB")).unsqueeze(0).to(self.device)
-        encoded = self.tokenizer(
-            [question], truncation=True, max_length=MAX_QUESTION_TOKENS, return_tensors="pt"
-        )
-        input_ids = encoded["input_ids"].to(self.device)
-        attention_mask = encoded["attention_mask"].to(self.device)
-        truncated = len(self.tokenizer(question)["input_ids"]) > MAX_QUESTION_TOKENS
+@torch.no_grad()
+def predict_single(
+    model: torch.nn.Module,
+    tokenizer: AutoTokenizer,
+    pil_img: Image.Image,
+    question: str,
+    idx_to_answer: dict,
+    device: str = "cpu",
+    use_clip_norm: bool = True,
+    top_k: int = 5,
+):
+    model.eval()
+    tfm = build_transform(use_clip_norm=use_clip_norm)
+    img_tensor = tfm(pil_img.convert("RGB")).unsqueeze(0).to(device)
+    enc = tokenizer(
+        question, padding="max_length", truncation=True, max_length=32, return_tensors="pt"
+    )
+    logits, attn_map = model(
+        img_tensor, enc["input_ids"].to(device), enc["attention_mask"].to(device)
+    )
+    probs = torch.softmax(logits, dim=-1).squeeze(0)
+    top_probs, top_indices = torch.topk(probs, k=min(top_k, probs.size(0)))
 
-        logits, attn_weights = self.model(pixels, input_ids, attention_mask)
-        probs = torch.softmax(logits.float(), dim=-1)[0].cpu()
-        top_p, top_i = probs.topk(min(k, probs.numel()))
-        top_k = [(self.idx2ans[int(i)], float(p)) for p, i in zip(top_p, top_i)]
-
-        valid_len = int(attention_mask[0].sum().item())
-        tokens = self.tokenizer.convert_ids_to_tokens(input_ids[0, :valid_len].tolist())
-
-        return Prediction(
-            answer=top_k[0][0],
-            confidence=top_k[0][1],
-            top_k=top_k,
-            attention_grid=question_attention_grid(attn_weights, attention_mask),
-            word_grids=word_attention_grids(tokens, attn_weights),
-            truncated=truncated,
-        )
+    predictions = {
+        idx_to_answer.get(int(idx), f"class_{int(idx)}"): float(prob)
+        for prob, idx in zip(top_probs, top_indices)
+    }
+    heatmap_img = overlay_attention_heatmap(pil_img, attn_map.squeeze(0))
+    return predictions, heatmap_img

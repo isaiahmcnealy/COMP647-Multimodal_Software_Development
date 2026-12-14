@@ -7,6 +7,8 @@ Two models are compared:
 - **Concatenation baseline:** frozen ResNet-50 and BioBERT features, concatenated and classified by a small network. Explained with Grad-CAM.
 - **Cross-attention model:** ResNet-50 and BiomedBERT fine-tuned end to end, with question tokens attending over the 7×7 grid of image regions. Explained with its attention maps.
 
+Improved PathVQA models (Option 1, Option 2) and a generative baseline are described in [Improved PathVQA models](#improved-pathvqa-models).
+
 
 ## Results
  
@@ -20,6 +22,43 @@ Test-set exact-match accuracy (%):
 | SLAKE | Cross-attention | 74.5 | 73.6 | 75.0 |
  
 Closed-ended questions are yes/no in PathVQA. In SLAKE they also include questions with a small fixed set of answers (e.g. left or right).
+
+
+## Improved PathVQA models
+
+* **PathVQA Discriminative Baseline:** Fine-tuned ImageNet `ResNet-50` (`7×7` spatial grid) + `BiomedBERT-base` with cross-attention fusion trained under standard Cross-Entropy loss.
+* **PathVQA Generative Baseline:** End-to-end `BLIP-VQA` (`ViT-B/16` + text decoder) trained with autoregressive language modeling.
+* **PathVQA Option 1 (Class-Balanced Regularization):** `ResNet-50` (`7×7`) + `BiomedBERT-base` trained with **Class-Balanced Label Smoothing** ($\beta = 0.999, \epsilon = 0.05$) to mitigate severe long-tail class imbalance across 3,225 pathology answers.
+* **PathVQA Option 2 (Domain-Adapted Foundation Backbone + LoRA):** `BiomedCLIP ViT-B/16` (`14×14` dense spatial tokens, pretrained on PMC-15M) + `BiomedBERT-base` adapted via **PEFT LoRA** ($r = 16, \alpha = 32$) and trained with Class-Balanced Label Smoothing ($\beta = 0.999, \epsilon = 0.05$).
+
+### PathVQA Held-Out Test Set Benchmark Results ($N = 6,719$)
+
+| Model Variant | Vision Backbone | Text Backbone & Adaptation | Training Objective | Overall Acc. | Closed Acc. (`yes`/`no`) | Open-Ended Acc. |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
+| **Baseline (Discriminative)** | ResNet-50 (`7×7`, ImageNet) | BiomedBERT-base (Full fine-tune) | Cross-Entropy | 58.79% | 89.68% | 27.85% |
+| **Baseline (Generative)** | BLIP-VQA ViT-B/16 | BLIP Text Decoder (Seq2Seq) | Autoregressive LM | 59.77% | 87.80% | 31.69% |
+| **Option 1 (Upgraded ResNet)** | ResNet-50 (`7×7`, ImageNet) | BiomedBERT-base (Full fine-tune) | CB-Label Smoothing ($\beta=0.999, \epsilon=0.05$) | **59.59%** | **89.80%** | **29.34%** |
+| **Option 2 (BiomedCLIP + LoRA)** | BiomedCLIP ViT-B/16 (`14×14`, PMC-15M) | BiomedBERT-base + LoRA ($r=16, \alpha=32$) | CB-Label Smoothing ($\beta=0.999, \epsilon=0.05$) | **62.11%** | **89.05%** | **35.12%** |
+
+#### Key Findings
+* **Domain-Specific Vision + High Spatial Resolution:** Replacing ImageNet `ResNet-50` (`7×7` = 49 tokens) with PMC-15M `BiomedCLIP ViT-B/16` (`14×14` = 196 tokens) yields a **+2.52%** overall accuracy gain ($p < 0.0001$, paired McNemar's test) and a **+5.78%** gain on open-ended pathology questions ($p < 0.0001$) over Option 1, while preserving closed-ended statistical parity ($p > 0.15$).
+* **Parameter Efficiency:** LoRA adapts only **1.05%** of vision parameters and **0.80%** of text parameters, preventing catastrophic overfitting on fine-grained medical vocabulary.
+* **Spatial Explainability:** Cross-attention maps in `figures/` demonstrate tighter localization on diagnostic cellular structures when upgrading from `7×7` ResNet grids to `14×14` BiomedCLIP patch tokens.
+
+### Notebooks, package, Gradio app and tests
+
+The notebooks are `notebooks/PathVQA Pipeline.ipynb`, `notebooks/pathvqa_pipeline_improvement_option_1.ipynb` and `notebooks/pathvqa_improvement_option_2.ipynb`. To reproduce training, evaluation, and attention visualization on PathVQA, open any of them in Google Colab (T4/A100 GPU) and run all cells; PathVQA splits load automatically from Hugging Face (`flaviagiammarino/path-vqa`). Held-out test predictions are in `results/` and attention heatmaps in `figures/`.
+
+```bash
+# 1. Run paired statistical evaluation (McNemar's test + 95% bootstrap CIs) on saved test CSVs
+python -m src.evaluate --csv_a results/option1_pathvqa_test_predictions.csv --csv_b results/option2_pathvqa_test_predictions.csv
+
+# 2. Launch the interactive Gradio Clinical VQA & Attention Heatmap web app
+python app.py
+
+# 3. Run the automated unit & smoke test suite
+pytest -v
+```
 
 
 ## Setup
@@ -178,6 +217,31 @@ The demo is for a course project. It is not a medical device and must not be use
 - **PathVQA:** about half the questions (49.6% of train) are yes/no; the rest are open-ended, with 3,223 distinct open-ended answers in train. The files were downloaded and checked in [`notebooks/01_dataset_pathvqa.ipynb`](notebooks/01_dataset_pathvqa.ipynb).
 - **SLAKE:** questions are filtered to English (`q_lang == "en"`). Horizontal flips are not used in augmentation, since they would reverse left and right anatomy.
 - All images are resized to 224×224 for the models.
+
+
+## Repository structure
+
+```text
+COMP647-Multimodal_Software_Development/
+├── app/                   # Streamlit demo (streamlit_app.py) and its example images
+├── app.py                 # Gradio demo for the Option 1 & Option 2 models
+├── docs/                  # Setup notes and the Streamlit demo plan
+├── figures/               # Cross-attention heatmaps (7x7 ResNet-50 & 14x14 BiomedCLIP)
+├── notebooks/             # Colab notebooks: 00–05 (baseline and cross-attention), PathVQA Option 1 & Option 2
+├── results/               # Held-out PathVQA test prediction CSVs
+├── src/                   # Shared Python code (data, models, evaluation, explainability, inference)
+├── tests/                 # pytest suite
+├── requirements.txt       # Pinned dependencies
+└── requirements-app.txt   # Requirements plus Streamlit, for the Streamlit demo
+```
+
+
+## Contributors
+
+* **Isaiah McNealy** (`isaiahmcnealy`)
+* **Louisa Masembe** (`lnm6`)
+* **Chibuchina Stanley Nwosu** (`Chibuchina`)
+* **Desirae Sidney**
 
 
 ## References

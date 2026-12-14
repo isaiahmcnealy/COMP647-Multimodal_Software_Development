@@ -1,6 +1,6 @@
 """Turns cross-attention weights into 7x7 spatial maps and image overlays.
 
-Shared by the evaluation notebooks (src/evaluation_pipeline.py) and the Streamlit demo (src/inference.py),
+Shared by the evaluation notebooks (src/evaluation_pipeline.py) and the Streamlit demo (src/demo_inference.py),
 so both draw exactly the same heatmap.
 """
 from typing import List, Sequence, Tuple

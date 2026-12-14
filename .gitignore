@@ -5,6 +5,12 @@
 *.npy
 /data/
 
+# Large model weights (>100MB GitHub limit) & raw datasets
+*.bin
+*.safetensors
+checkpoints/
+raw/
+
 # clutter or temp
 .ipynb_checkpoints/
 __pycache__
